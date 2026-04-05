@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>术式-病理送检一致性Ledger</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.datatables.net/1.11.5/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+    <style>
+        body {
+            padding: 20px;
+            background-color: #f8f9fa;
+        }
+        .container {
+            max-width: 1400px;
+        }
+        .header {
+            margin-bottom: 30px;
+        }
+        .header h1 {
+            color: #2c3e50;
+            font-size: 1.8rem;
+            font-weight: 600;
+        }
+        .header .subtitle {
+            color: #7f8c8d;
+            font-size: 0.95rem;
+        }
+        .filter-section {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .filter-section .form-label {
+            font-weight: 500;
+            color: #34495e;
+        }
+        .ledger-table {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            overflow: hidden;
+        }
+        .ledger-table thead {
+            background: #3498db;
+            color: white;
+        }
+        .ledger-table thead th {
+            font-weight: 500;
+            border: none;
+            padding: 12px 8px;
+        }
+        .risk-high {
+            color: #e74c3c;
+            font-weight: 600;
+        }
+        .risk-medium {
+            color: #f39c12;
+            font-weight: 500;
+        }
+        .risk-low {
+            color: #27ae60;
+            font-weight: 500;
+        }
+        .badge-risk {
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.85rem;
+        }
+        .badge-risk.high {
+            background-color: #ffeaea;
+            color: #c0392b;
+        }
+        .badge-risk.medium {
+            background-color: #fff4e5;
+            color: #d35400;
+        }
+        .badge-risk.low {
+            background-color: #e8f8f0;
+            color: #1e8449;
+        }
+        .table-responsive {
+            border-radius: 8px;
+        }
+        .row-high-risk {
+            background-color: #ffeaea !important;
+        }
+        .row-medium-risk {
+            background-color: #fff9f0 !important;
+        }
+        .row-low-risk {
+            background-color: #e8f8f0 !important;
+        }
+        .print-only {
+            display: none;
+        }
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body { background: white; padding: 0; }
+            .container { max-width: 100%; }
+            .ledger-table { box-shadow: none; border: 1px solid #ddd; }
+            .row-high-risk { background-color: #ffcccc !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .row-medium-risk { background-color: #ffdd99 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .row-low-risk { background-color: #ccffcc !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+        .stats-summary {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        .stat-card {
+            background: white;
+            padding: 15px 25px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            text-align: center;
+        }
+        .stat-card .number {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #2c3e50;
+        }
+        .stat-card .label {
+            font-size: 0.85rem;
+            color: #7f8c8d;
+        }
+        .stat-card.high-risk .number { color: #e74c3c; }
+        .stat-card.medium-risk .number { color: #f39c12; }
+        .no-data {
+            text-align: center;
+            padding: 60px 20px;
+            color: #7f8c8d;
+        }
+        .no-data .icon {
+            font-size: 3rem;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h1>术式-病理送检一致性Ledger</h1>
+                    <p class="subtitle">手术室手术记录与病理科标本送检记录一致性核查台账</p>
+                </div>
+                <div class="no-print">
+                    <a href="/export" class="btn btn-success">导出CSV</a>
+                    <button id="printBtn" class="btn btn-outline-secondary">打印</button>
+                </div>
+            </div>
+        </div>
+
+        {% if stats %}
+        <div class="stats-summary">
+            <div class="stat-card">
+                <div class="number">{{ stats.total_surgeries }}</div>
+                <div class="label">总手术数</div>
+            </div>
+            <div class="stat-card">
+                <div class="number">{{ stats.required_count }}</div>
+                <div class="label">必须送检</div>
+            </div>
+            <div class="stat-card">
+                <div class="number">{{ stats.covered_count }}</div>
+                <div class="label">已送检</div>
+            </div>
+            <div class="stat-card">
+                <div class="number">{{ stats.missing_count }}</div>
+                <div class="label">漏报数</div>
+            </div>
+            <div class="stat-card">
+                <div class="number">{{ stats.missing_rate }}%</div>
+                <div class="label">漏报率</div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if stats and (stats.high_risk > 0 or stats.medium_risk > 0 or stats.low_risk > 0) %}
+        <div class="stats-summary mt-3">
+            <div class="stat-card high-risk">
+                <div class="number">{{ stats.high_risk }}</div>
+                <div class="label">高风险</div>
+            </div>
+            <div class="stat-card medium-risk">
+                <div class="number">{{ stats.medium_risk }}</div>
+                <div class="label">中风险</div>
+            </div>
+            <div class="stat-card">
+                <div class="number">{{ stats.low_risk }}</div>
+                <div class="label">低风险</div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if type_stats %}
+        <div class="filter-section mt-3">
+            <h5 class="mb-3">各术式漏报率统计</h5>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover">
+                    <thead>
+                        <tr>
+                            <th>术式</th>
+                            <th>总手术数</th>
+                            <th>已送检数</th>
+                            <th>漏报数</th>
+                            <th>漏报率</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in type_stats %}
+                        <tr>
+                            <td>{{ row.术式 }}</td>
+                            <td>{{ row.总手术数 }}</td>
+                            <td>{{ row.已送检数 }}</td>
+                            <td>{{ row.漏报数 }}</td>
+                            <td>
+                                {% if row.漏报率 > 0 %}
+                                <span class="text-danger fw-bold">{{ row.漏报率 }}%</span>
+                                {% else %}
+                                <span class="text-success">{{ row.漏报率 }}%</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="filter-section no-print">
+            <div class="row">
+                <div class="col-md-3">
+                    <label class="form-label">按术式筛选</label>
+                    <select id="surgeryTypeFilter" class="form-select">
+                        <option value="">全部术式</option>
+                        {% for type in surgery_types %}
+                        <option value="{{ type }}">{{ type }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">按风险等级筛选</label>
+                    <select id="riskLevelFilter" class="form-select">
+                        <option value="">全部等级</option>
+                        <option value="高风险">高风险</option>
+                        <option value="中风险">中风险</option>
+                        <option value="低风险">低风险</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">起始日期</label>
+                    <input type="date" id="startDateFilter" class="form-control">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">结束日期</label>
+                    <input type="date" id="endDateFilter" class="form-control">
+                </div>
+                <div class="col-md-2 d-flex align-items-end gap-2">
+                    <button id="applyDateFilter" class="btn btn-primary">应用筛选</button>
+                    <button id="resetFilter" class="btn btn-secondary">重置</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="ledger-table">
+            <div class="table-responsive">
+                <table id="ledgerTable" class="table table-hover table-bordered">
+                    <thead>
+                        <tr>
+                            <th>序号</th>
+                            <th>患者ID</th>
+                            <th>手术日期</th>
+                            <th>术式</th>
+                            <th>主刀医生</th>
+                            <th>风险等级</th>
+                            <th>缺失原因</th>
+                            <th>手术ID</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if ledger %}
+                        {% for row in ledger %}
+                        <tr class="{% if row.风险等级 == '高风险' %}row-high-risk{% elif row.风险等级 == '中风险' %}row-medium-risk{% else %}row-low-risk{% endif %}">
+                            <td>{{ loop.index }}</td>
+                            <td>{{ row.患者ID }}</td>
+                            <td>{{ row.手术日期 }}</td>
+                            <td>{{ row.术式 }}</td>
+                            <td>{{ row.主刀医生 }}</td>
+                            <td>
+                                {% if row.风险等级 == '高风险' %}
+                                <span class="badge-risk high">高风险</span>
+                                {% elif row.风险等级 == '中风险' %}
+                                <span class="badge-risk medium">中风险</span>
+                                {% else %}
+                                <span class="badge-risk low">低风险</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ row.缺失原因 }}</td>
+                            <td>{{ row.手术ID }}</td>
+                        </tr>
+                        {% endfor %}
+                        {% else %}
+                        <tr>
+                            <td colspan="8" class="no-data">
+                                <div class="icon">&#10004;</div>
+                                <div>未检测到漏报记录</div>
+                            </td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.11.5/js/dataTables.bootstrap5.min.js"></script>
+    <script>
+        $(document).ready(function() {
+            var table = $('#ledgerTable').DataTable({
+                language: {
+                    url: '//cdn.datatables.net/plug-ins/1.11.5/i18n/zh-CN.json'
+                },
+                pageLength: 10,
+                lengthMenu: [[5, 10, 25, 50, -1], [5, 10, 25, 50, "全部"]],
+                order: [[5, 'asc'], [2, 'desc']],
+                columnDefs: [
+                    { orderable: false, targets: [0, 6] }
+                ]
+            });
+
+            // 按术式筛选
+            $('#surgeryTypeFilter').on('change', function() {
+                var value = $(this).val();
+                table.column(3).search(value).draw();
+            });
+
+            // 按风险等级筛选
+            $('#riskLevelFilter').on('change', function() {
+                var value = $(this).val();
+                table.column(5).search(value).draw();
+            });
+
+            // 日期范围筛选
+            $.fn.dataTable.ext.search.push(function(settings, data, dataIndex) {
+                var startDate = $('#startDateFilter').val();
+                var endDate = $('#endDateFilter').val();
+                var dateStr = data[2]; // 手术日期列 (index 2)
+                if (!dateStr) return true;
+
+                // 将 YYYY-MM-DD 转换为 Date 对象
+                var dateParts = dateStr.split('-');
+                var rowDate;
+                if (dateParts.length === 3) {
+                    rowDate = new Date(dateParts[0], dateParts[1] - 1, dateParts[2]);
+                } else {
+                    return true; // 无法解析日期则显示
+                }
+
+                var valid = true;
+                if (startDate && endDate) {
+                    var start = new Date(startDate);
+                    var end = new Date(endDate);
+                    valid = rowDate >= start && rowDate <= end;
+                } else if (startDate) {
+                    var start = new Date(startDate);
+                    valid = rowDate >= start;
+                } else if (endDate) {
+                    var end = new Date(endDate);
+                    valid = rowDate <= end;
+                }
+                return valid;
+            });
+
+            // 应用日期筛选
+            $('#applyDateFilter').on('click', function() {
+                table.draw();
+            });
+
+            // 重置筛选
+            $('#resetFilter').on('click', function() {
+                $('#surgeryTypeFilter').val('');
+                $('#riskLevelFilter').val('');
+                $('#startDateFilter').val('');
+                $('#endDateFilter').val('');
+                table.search('').columns().search('').draw();
+            });
+
+            // 打印按钮
+            $('#printBtn').on('click', function() {
+                window.print();
+            });
+        });
+    </script>
+</body>
+</html>

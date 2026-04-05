@@ -1,0 +1,41 @@
+# Environment
+.env
+venv/
+.venv/
+node_modules/
+
+# Data & outputs
+data/output_*.csv
+data/*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Build & distribution
+dist/
+build/
+*.egg-info/
+*.whl
+
+# Logs
+logs/
+*.log
+
+# Score/round metadata
+score.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
